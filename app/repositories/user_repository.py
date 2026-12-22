@@ -9,7 +9,7 @@ class UserRepository:
                 INSERT_USER,
                 (user.name, user.email),
             )
-            user_id = cursor.fetchone()[0]
+            user_id = cursor.fetchone()["id"]
             user.id = user_id
         return user
 
@@ -21,4 +21,4 @@ class UserRepository:
             row = conn.execute(GET_USER_BY_ID, (user_id,)).fetchone()
         if row is None:
             return None
-        return User(id=row[0], name=row[1], email=row[2])
+        return User(id=row["id"], name=row["name"], email=row["email"])

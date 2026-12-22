@@ -14,3 +14,9 @@ class RecommendationService:
             counts[review.media_id] = counts.get(review.media_id, 0) + 1
         averages = [(media_id, totals[media_id] / counts[media_id]) for media_id in totals]
         return sorted(averages, key=lambda item: item[1], reverse=True)[:limit]
+
+    def recommend_for_user(self, user_id: int, limit: int = 5):
+        genres = self.review_repository.get_liked_genres(user_id)
+        if not genres:
+            return []
+        return self.review_repository.get_recommendations_by_genres(genres, user_id, limit)

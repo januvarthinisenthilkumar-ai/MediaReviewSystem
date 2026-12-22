@@ -1,6 +1,12 @@
 from app.database.connection import get_connection
 from app.models.review import Review, ReviewDetail
-from app.database.queries import GET_REVIEWS_BY_MEDIA,INSERT_REVIEW,GET_ALL_REVIEW
+from app.database.queries import (
+    GET_REVIEWS_BY_MEDIA,
+    INSERT_REVIEW,
+    GET_ALL_REVIEW,
+    GET_LIKED_GENRES_BY_USER,
+    GET_RECOMMENDATIONS_BY_GENRE,
+)
 
 
 class ReviewRepository:
@@ -10,7 +16,7 @@ class ReviewRepository:
                 INSERT_REVIEW,
                 (review.user_id, review.media_id, review.rating, review.comment),
             )
-            review.id = cursor.fetchone()[0]
+            review.id = cursor.fetchone()["id"]
         return review
 
     def get_by_id(self, title: str):
@@ -30,6 +36,19 @@ class ReviewRepository:
             if row
             else None
         )
+
+    def get_liked_genres(self, user_id: int) -> list[str]:
+        with get_connection() as connection:
+            rows = connection.execute(
+                GET_LIKED_GENRES_BY_USER, (user_id,)
+            ).fetchall()
+        return [row["genre"] for row in rows]
+
+    def get_recommendations_by_genres(self, genres: list[str], user_id: int, limit: int):
+        with get_connection() as connection:
+            return connection.execute(
+                GET_RECOMMENDATIONS_BY_GENRE, (genres, user_id, limit)
+            ).fetchall()
 
     def list(self):
         with get_connection() as connection:
