@@ -1,0 +1,223 @@
+
+import argparse
+
+from app.services.user_service import UserService
+from app.services.media_service import MediaService
+from app.services.review_service import ReviewService
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="media-review")
+    parser.add_argument(
+        "--version",
+        action="store_true",
+        help="Show the application version.",
+    )
+    subparsers = parser.add_subparsers(dest="command")
+
+    subparsers.add_parser("init-db", help="Create database tables.")
+
+    # user register
+    register_parser = subparsers.add_parser("register", help="Register a user.")
+    register_parser.add_argument("--name", required=True, help="User name.")
+    register_parser.add_argument("--email", required=True, help="User email.")
+
+    find_parser = subparsers.add_parser("get-user", help="Find a user by ID.")
+    find_parser.add_argument("--id", type=int, required=True, help="User ID.")
+
+    # Media 
+    media_parser = subparsers.add_parser("add_media", help="Add media.")
+    media_parser.add_argument("--title", required=True)
+    media_parser.add_argument("--media-type", required=True)
+    media_parser.add_argument("--genre", required=True)
+
+    find_media_parser=subparsers.add_parser("get-media",help="Find media by ID")
+    find_media_parser.add_argument("--id",type=int,required=True)
+
+    # Add review
+    review_parser = subparsers.add_parser(
+        "add-review",
+        help="Add a media review."
+    )
+    review_parser.add_argument("--user-id", type=int, required=True)
+    review_parser.add_argument("--media-id", type=int, required=True)
+    review_parser.add_argument("--rating", type=float, required=True)
+    review_parser.add_argument("--comment", required=True)
+
+    find_review_parser=subparsers.add_parser("get-review",help="Get review for a movie")
+    find_review_parser.add_argument("--media-name",required=True)
+
+    return parser
+
+
+def main() -> None:
+    args = build_parser().parse_args()
+    if args.version:
+        print("Media Review System 1.0")
+        return
+
+    if args.command == "init-db":
+        from app.database.init_db import init_db
+
+        init_db()
+        return
+
+    user_service = UserService()
+    media_service=MediaService()
+    review_service=ReviewService()
+
+    #user registration
+    if args.command == "register":
+        try:
+            user = user_service.register(args.name, args.email)
+            print(f"User registered: id={user.id}, name={user.name}, email={user.email}")
+        except Exception as exc:
+            print(f"Could not register user: {exc}")
+        return
+    
+    #get user
+    elif args.command == "get-user":
+        user = user_service.repository.get_by_id(args.id)
+        if user:
+            print(f"id={user.id}, name={user.name}, email={user.email}")
+        else:
+            print("User not found.")
+        return
+    
+    #add media
+    elif args.command=="add_media":
+        media=media_service.create(args.title,args.media_type,args.genre)
+        print(f"Media added successfully")
+        return
+    #get media
+    elif args.command=='get-media':
+        media=media_service.repository.get_by_id(args.id)
+        print(f"Media {media.title}" if media else"Media not found")
+
+    #add  review
+    elif args.command=='add-review':
+        try:
+            review=review_service.add_review(
+                args.user_id,
+                args.media_id,
+                args.rating,
+                args.comment
+            )
+            print("Review submitted successfully!")
+            print(f"Review ID: {review.id}")
+            print(f"Rating: {review.rating}")
+            print(f"Comment: {review.comment}")
+        except ValueError as exc:
+            print(f"could not submit review{exc}")
+        return
+
+    #get review
+    elif args.command=='get-review':
+            review=review_service.repository.get_by_id(args.media_name)
+            if review:
+                print(f"Name:{review.name},Title:{review.title},Rating:{review.rating},Comment:{review.comment},Date:{review.created_at}")
+            else:
+                print("Review not found")
+            return
+
+    
+    interactive_menu(user_service,media_service,review_service)
+
+
+def interactive_menu(user_service,media_service,review_service) -> None:
+    while True:
+        print("\nMedia Review System")
+        print("1. Register user")
+        print("2. Find user by ID")
+        print("3. Add Media")
+        print("4. Find Media")
+        print("5. Add Review")
+        print("6. Get Review")
+        print("7. Exit")
+       
+
+        choice = input("Choose an option: ").strip()
+        if choice == "1":
+            name = input("Name: ").strip()
+            email = input("Email: ").strip()
+            try:
+                user = user_service.register(name, email)
+                print(f"User registered: id={user.id}, name={user.name}, email={user.email}")
+            except Exception as exc:
+                print(f"Could not register user: {exc}")
+
+        elif choice == "2":
+            try:
+                user_id = int(input("User ID: ").strip())
+                user = user_service.repository.get_by_id(user_id)
+                if user:
+                    print(f"id={user.id}, name={user.name}, email={user.email}")
+                else:
+                    print("User not found.")
+            except ValueError:
+                print("User ID must be a number.")
+
+        elif choice=="3":
+            title=input("Media_title: ").strip()
+            media_type=input("media type:").strip()
+            genre=input("Genre:").strip()
+
+            try:
+                media=media_service.create(title,media_type,genre)
+                print(f"Media added:{media.id},"
+                      f"Title: {media.title},"
+                      f"Type:{media.media_type},"
+                      f"Genre={media.genre}")
+
+            except Exception as exc:
+                print(f"Could not add media:{exc}")
+
+        elif choice=="4":
+            try:
+                media_id = int(input("Media ID: ").strip())
+                media = media_service.repository.get_by_id(media_id)
+
+                if media:
+                    print(f"ID={media.id}, Title={media.title}")
+                else:
+                    print("Media not found.")
+
+            except ValueError:
+                print("Media ID must be a number.")
+
+        elif choice=="5":
+            try:
+                user_id = int(input("Enter User ID: "))
+                media_id = int(input("Enter Media ID: "))
+                rating = float(input("Enter Rating (1-5): "))
+                comment = input("Enter your review: ").strip()
+
+                review = review_service.add_review(
+                        user_id,
+                        media_id,
+                        rating,
+                        comment
+                    )
+
+                print("Review submitted successfully!")
+
+            except ValueError as exc:
+                print(f"Invalid input: {exc}")
+
+            except Exception as exc:
+                print(f"Could not submit review: {exc}")
+
+        elif choice=="6":
+            try:
+                media_title = str(input("Media Title: ").strip())
+                review=review_service.repository.get_by_id(media_title)
+                if review:
+                    print(f"Name:{review.name},Title:{review.title},Rating:{review.rating},Comment{review.comment},Date:{review.created_at}")
+            except Exception as exc:
+                print(f"Review not found{exc}")
+                
+
+
+        elif choice == "7":
+            break
+        else:
+            print("Invalid option.")
