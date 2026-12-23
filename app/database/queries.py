@@ -37,6 +37,44 @@ GET_ALL_REVIEW="""
      SELECT id,user_id,media_id,rating,comment,created_at from reviews;
 """
 
+ADD_FAVORITE = """
+    INSERT INTO favorites (user_id, media_id)
+    VALUES (%s, %s)
+    ON CONFLICT (user_id, media_id) DO NOTHING;
+"""
+
+GET_FAVORITE_USER_IDS = """
+    SELECT user_id
+    FROM favorites
+    WHERE media_id = %s
+      AND user_id <> %s;
+"""
+
+INSERT_NOTIFICATION = """
+    INSERT INTO notifications (user_id, review_id)
+    VALUES (%s, %s);
+"""
+
+GET_NOTIFICATIONS_BY_MEDIA = """
+    SELECT n.id,
+           n.user_id,
+           n.review_id,
+           n.is_read,
+           r.media_id,
+           r.rating,
+           r.comment,
+           r.created_at,
+           u.name AS reviewer_name,
+           m.title AS media_title
+    FROM notifications n
+    INNER JOIN reviews r ON r.id = n.review_id
+    INNER JOIN users u ON u.id = r.user_id
+    INNER JOIN media m ON m.id = r.media_id
+    WHERE r.media_id = %s
+      AND n.is_read = FALSE
+    ORDER BY r.created_at DESC, n.id DESC;
+"""
+
 GET_TOP_RATED="""
     SELECT m.id,
        m.title,

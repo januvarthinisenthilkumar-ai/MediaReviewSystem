@@ -1,10 +1,13 @@
 
 import argparse
-
+import csv
+from pathlib import Path
+from app.concurrency.review_executor import ReviewExecutor
 from app.services.user_service import UserService
 from app.services.media_service import MediaService
 from app.services.review_service import ReviewService
 from app.services.recommendation_service import RecommendationService
+
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="media-review")
@@ -12,6 +15,12 @@ def build_parser() -> argparse.ArgumentParser:
         "--version",
         action="store_true",
         help="Show the application version.",
+    )
+    parser.add_argument(
+        "--notification",
+        type=int,
+        metavar="MEDIA_ID",
+        help="Show unread notifications for a media ID.",
     )
     subparsers = parser.add_subparsers(dest="command")
 
@@ -25,7 +34,7 @@ def build_parser() -> argparse.ArgumentParser:
     find_parser = subparsers.add_parser("get-user", help="Find a user by ID.")
     find_parser.add_argument("--id", type=int, required=True, help="User ID.")
 
-    # Media 
+    #Media 
     media_parser = subparsers.add_parser("add_media", help="Add media.")
     media_parser.add_argument("--title", required=True)
     media_parser.add_argument("--media-type", required=True)
@@ -47,6 +56,13 @@ def build_parser() -> argparse.ArgumentParser:
     review_parser.add_argument("--rating", type=float, required=True)
     review_parser.add_argument("--comment", required=True)
 
+    favorite_parser = subparsers.add_parser(
+        "favorite",
+        help="Mark media as a favorite.",
+    )
+    favorite_parser.add_argument("--user-id", type=int, required=True)
+    favorite_parser.add_argument("--media-id", type=int, required=True)
+
     #get review
     find_review_parser=subparsers.add_parser("get-review",help="Get review for a movie")
     find_review_parser.add_argument("--media-name",required=True)
@@ -55,6 +71,10 @@ def build_parser() -> argparse.ArgumentParser:
     recommend_parser=subparsers.add_parser("recommend", help="get recommendations")
     recommend_parser.add_argument("--user-id",type=int,required=True)
     recommend_parser.add_argument("--limit",type=int,default=5,help="Maximum number of recommendations.")
+
+    bulk_parser = subparsers.add_parser("bulk-review",help="Add multiple reviews from a CSV file.",)
+    bulk_parser.add_argument("--file", required=True, help="CSV file name.")
+    bulk_parser.add_argument("--user-id", type=int, required=True)
 
     return parser
 
@@ -75,6 +95,34 @@ def main() -> None:
     media_service=MediaService()
     review_service=ReviewService()
     recommend_service=RecommendationService()
+
+    if args.notification is not None:
+        rows = review_service.repository.get_notifications_by_media(args.notification)
+        if not rows:
+            print("No unread notifications found for this media.")
+            return
+
+        for row in rows:
+            print(
+                f"Notification ID={row['id']}, User ID={row['user_id']}, "
+                f"Media={row['media_title']}, Reviewer={row['reviewer_name']}, "
+                f"Rating={row['rating']}, Comment={row['comment']}"
+            )
+        return
+
+    if args.command=="favorite":
+        user = user_service.repository.get_by_id(args.user_id)
+        media = media_service.repository.get_by_id(args.media_id)
+        if user is None:
+            print("User not found.")
+            return
+        if media is None:
+            print("Media not found.")
+            return
+
+        review_service.repository.add_favorite(args.user_id, args.media_id)
+        print(f"Media {args.media_id} added to favorites for user {args.user_id}.")
+        return
 
     if args.command=="list":
         print_all_media(media_service)
@@ -155,6 +203,53 @@ def main() -> None:
                   f"Average-rating: {row['avg_rating']}, Review Count: {row['review_count']}")
         return
 
+    #bulk-review
+    elif args.command == "bulk-review":
+        review_service = ReviewService()
+        executor = ReviewExecutor(max_workers=4)
+        futures = []
+
+        try:
+            csv_path = Path(args.file)
+            if not csv_path.is_absolute() and not csv_path.exists():
+                project_csv_path = Path(__file__).resolve().parents[2] / "data" / csv_path
+                if project_csv_path.exists():
+                    csv_path = project_csv_path
+
+            if not csv_path.exists():
+                raise FileNotFoundError(f"CSV file not found: {csv_path}")
+
+            with csv_path.open("r", newline="", encoding="utf-8") as csv_file:
+                rows = csv.DictReader(csv_file)
+
+                for row in rows:
+                    future = executor.submit(
+                        review_service.add_review,
+                        args.user_id,
+                        int(row["media_id"]),
+                        float(row["rating"]),
+                        row["comment"],
+                    )
+                    futures.append(future)
+
+            for future in futures:
+                try:
+                    review = future.result()
+                    print(
+                        f"Review submitted: ID={review.id}, "
+                        f"Media={review.media_id}, Rating={review.rating}"
+                    )
+                except Exception as exc:
+                    print(f"Could not submit review: {exc}")
+
+        except Exception as exc:
+            print(f"Could not read CSV file: {exc}")
+
+        finally:
+            executor.shutdown(wait=True)
+
+        return
+
 def print_all_media(media_service) -> None:
     media_items = media_service.repository.list()
     if not media_items:
@@ -162,6 +257,9 @@ def print_all_media(media_service) -> None:
         return
     for media in media_items:
         print(f"ID={media.id}, Title={media.title}, Type={media.media_type}, Genre={media.genre}")
+
+
+
 
     # interactive_menu(user_service,media_service,review_service)
 

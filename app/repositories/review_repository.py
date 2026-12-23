@@ -4,6 +4,8 @@ from app.database.queries import (
     GET_REVIEWS_BY_MEDIA,
     INSERT_REVIEW,
     GET_ALL_REVIEW,
+    ADD_FAVORITE,
+    GET_NOTIFICATIONS_BY_MEDIA,
     GET_LIKED_GENRES_BY_USER,
     GET_RECOMMENDATIONS_BY_GENRE,
 )
@@ -59,3 +61,14 @@ class ReviewRepository:
             Review(row["user_id"], row["media_id"], row["rating"], row["comment"], row["id"])
             for row in rows
         ]
+
+    def add_favorite(self, user_id: int, media_id: int) -> None:
+        with get_connection() as connection:
+            connection.execute(ADD_FAVORITE, (user_id, media_id))
+
+    def get_notifications_by_media(self, media_id: int):
+        with get_connection() as connection:
+            return connection.execute(
+                GET_NOTIFICATIONS_BY_MEDIA,
+                (media_id,),
+            ).fetchall()

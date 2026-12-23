@@ -1,5 +1,0 @@
-py main.py list  - view all media
-py main.py add-review --user-id 1 --media-id 6 --rating 4 --comment "Nice cast" - add reviews
-py main.py get-media --title inception - used to get media by title
-py main.py get-top-rated - get top rated
-py main.py recommend --user-id 1 - recommendations
