@@ -52,7 +52,7 @@ py main.py get-top-rated
 Get recommendation
 
 ```bash
-py main.py recommend --user-id 1 - recommendations
+py main.py recommend --user-id 1
 ```
 
 Add a favorite media:
